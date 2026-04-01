@@ -1,9 +1,15 @@
 import { generateFlashcards } from "@/lib/gemini";
-import { FlashcardSet } from "@/types/flashcard";
+import { FlashcardSet, GenerationOptions } from "@/types/flashcard";
 
 export const maxDuration = 60;
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+
+const DEFAULT_OPTIONS: GenerationOptions = {
+  cardCount: 20,
+  answerStyle: "short",
+  customInstructions: "",
+};
 
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -35,8 +41,27 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    let options = DEFAULT_OPTIONS;
+    const optionsRaw = formData.get("options");
+    if (optionsRaw && typeof optionsRaw === "string") {
+      try {
+        const parsed = JSON.parse(optionsRaw);
+        options = {
+          cardCount: Math.min(40, Math.max(5, Number(parsed.cardCount) || 20)),
+          answerStyle:
+            parsed.answerStyle === "detailed" ? "detailed" : "short",
+          customInstructions: String(parsed.customInstructions || "").slice(
+            0,
+            500
+          ),
+        };
+      } catch {
+        // Use defaults if parsing fails
+      }
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
-    const rawCards = await generateFlashcards(buffer, file.name);
+    const rawCards = await generateFlashcards(buffer, file.name, options);
 
     const flashcardSet: FlashcardSet = {
       id: crypto.randomUUID(),

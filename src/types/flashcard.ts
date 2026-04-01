@@ -11,4 +11,10 @@ export interface FlashcardSet {
   generatedAt: string;
 }
 
-export type AppState = "idle" | "library" | "processing" | "ready" | "error";
+export interface GenerationOptions {
+  cardCount: number;
+  answerStyle: "short" | "detailed";
+  customInstructions: string;
+}
+
+export type AppState = "idle" | "library" | "configure" | "processing" | "ready" | "error";

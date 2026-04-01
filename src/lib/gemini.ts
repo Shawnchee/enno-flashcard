@@ -1,10 +1,21 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GoogleAIFileManager, FileState } from "@google/generative-ai/server";
+import { GenerationOptions } from "@/types/flashcard";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!);
 
-const PROMPT = `You are an expert study assistant for veterinary medicine students.
+function buildPrompt(options: GenerationOptions): string {
+  const answerGuidance =
+    options.answerStyle === "detailed"
+      ? "- Answers should be thorough and explanatory, including context, reasoning, and relevant details to help the student fully understand the concept"
+      : "- Answers should be concise and to the point, giving only the essential information needed";
+
+  const customBlock = options.customInstructions.trim()
+    ? `\nAdditional instructions from the student:\n${options.customInstructions.trim()}\n`
+    : "";
+
+  return `You are an expert study assistant for veterinary medicine students.
 
 Analyze the attached PDF lecture notes and generate flashcards that will help a student study for exams.
 
@@ -14,18 +25,21 @@ Rules:
 - Questions should test understanding, not just recall (e.g., "What are the clinical signs of demodectic mange in dogs?" not "What is demodex?")
 - If the content includes differential diagnoses, create cards that help distinguish between conditions
 - Include relevant details like causative agents, species affected, and treatment protocols
-- Generate between 15 and 40 flashcards depending on content density
+- Generate exactly ${options.cardCount} flashcards (adjust slightly if content is too sparse or too dense)
 - If the PDF contains images with visible clinical conditions, reference them in questions where relevant
 - Generate flashcards in the primary language of the lecture notes
 - Keep scientific/clinical terminology in their standard form (Latin names, medical terms)
-
+${answerGuidance}
+${customBlock}
 Return your response as a JSON array only, no markdown, no explanation:
 [{"question": "...", "answer": "..."}, ...]`;
+}
 
 const INLINE_SIZE_LIMIT = 20 * 1024 * 1024; // 20MB
 
 async function generateWithInlineData(
-  pdfBuffer: Buffer
+  pdfBuffer: Buffer,
+  options: GenerationOptions
 ): Promise<{ question: string; answer: string }[]> {
   const model = genAI.getGenerativeModel({
     model: "gemini-2.5-flash",
@@ -35,7 +49,7 @@ async function generateWithInlineData(
   });
 
   const result = await model.generateContent([
-    PROMPT,
+    buildPrompt(options),
     {
       inlineData: {
         data: pdfBuffer.toString("base64"),
@@ -50,7 +64,8 @@ async function generateWithInlineData(
 
 async function generateWithFileAPI(
   pdfBuffer: Buffer,
-  fileName: string
+  fileName: string,
+  options: GenerationOptions
 ): Promise<{ question: string; answer: string }[]> {
   const uploadResult = await fileManager.uploadFile(pdfBuffer, {
     mimeType: "application/pdf",
@@ -76,7 +91,7 @@ async function generateWithFileAPI(
   });
 
   const result = await model.generateContent([
-    PROMPT,
+    buildPrompt(options),
     {
       fileData: {
         fileUri: file.uri,
@@ -91,13 +106,14 @@ async function generateWithFileAPI(
 
 export async function generateFlashcards(
   pdfBuffer: Buffer,
-  fileName: string
+  fileName: string,
+  options: GenerationOptions
 ): Promise<{ question: string; answer: string }[]> {
   const useFileAPI = pdfBuffer.length > INLINE_SIZE_LIMIT;
 
   const cards = useFileAPI
-    ? await generateWithFileAPI(pdfBuffer, fileName)
-    : await generateWithInlineData(pdfBuffer);
+    ? await generateWithFileAPI(pdfBuffer, fileName, options)
+    : await generateWithInlineData(pdfBuffer, options);
 
   if (!Array.isArray(cards) || cards.length === 0) {
     throw new Error(

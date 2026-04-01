@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { AppState, FlashcardSet } from "@/types/flashcard";
+import { AppState, FlashcardSet, GenerationOptions } from "@/types/flashcard";
 import {
   saveFlashcardSet,
   loadAllSets,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/storage";
 import Header from "@/components/Header";
 import UploadZone from "@/components/UploadZone";
+import GenerationConfig from "@/components/GenerationConfig";
 import LoadingState from "@/components/LoadingState";
 import FlashcardViewer from "@/components/FlashcardViewer";
 import DeckLibrary from "@/components/DeckLibrary";
@@ -20,6 +21,7 @@ export default function Home() {
   const [flashcardSet, setFlashcardSet] = useState<FlashcardSet | null>(null);
   const [allSets, setAllSets] = useState<FlashcardSet[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
   useEffect(() => {
     const sets = loadAllSets();
@@ -40,13 +42,20 @@ export default function Home() {
     setAllSets(loadAllSets());
   }
 
-  async function handleUpload(file: File) {
+  function handleFileSelected(file: File) {
+    setPendingFile(file);
+    setAppState("configure");
+  }
+
+  async function handleGenerate(options: GenerationOptions) {
+    if (!pendingFile) return;
     setError(null);
     setAppState("processing");
 
     try {
       const formData = new FormData();
-      formData.append("pdf", file);
+      formData.append("pdf", pendingFile);
+      formData.append("options", JSON.stringify(options));
 
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -62,6 +71,7 @@ export default function Home() {
       setFlashcardSet(data);
       saveFlashcardSet(data);
       refreshSets();
+      setPendingFile(null);
       setAppState("ready");
     } catch (err) {
       setError(
@@ -92,12 +102,14 @@ export default function Home() {
 
   function handleBackToLibrary() {
     setFlashcardSet(null);
+    setPendingFile(null);
     refreshSets();
     const sets = loadAllSets();
     setAppState(sets.length > 0 ? "library" : "idle");
   }
 
   function handleUploadNew() {
+    setPendingFile(null);
     setAppState("idle");
   }
 
@@ -109,7 +121,15 @@ export default function Home() {
         onUploadNew={handleUploadNew}
       />
 
-      {appState === "idle" && <UploadZone onUpload={handleUpload} />}
+      {appState === "idle" && <UploadZone onUpload={handleFileSelected} />}
+
+      {appState === "configure" && pendingFile && (
+        <GenerationConfig
+          fileName={pendingFile.name}
+          onGenerate={handleGenerate}
+          onBack={handleUploadNew}
+        />
+      )}
 
       {appState === "library" && (
         <DeckLibrary
