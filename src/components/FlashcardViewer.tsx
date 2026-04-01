@@ -63,6 +63,24 @@ export default function FlashcardViewer({
     setViewMode("card");
   }
 
+  function exportToAnki() {
+    const tsv = flashcardSet.cards
+      .map(
+        (c) =>
+          c.question.replace(/\t/g, " ").replace(/\n/g, "<br>") +
+          "\t" +
+          c.answer.replace(/\t/g, " ").replace(/\n/g, "<br>")
+      )
+      .join("\n");
+    const blob = new Blob([tsv], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = flashcardSet.sourceFileName.replace(/\.pdf$/i, "") + "_anki.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (viewMode === "list") {
     return (
       <div className="flex-1 flex flex-col">
@@ -73,12 +91,21 @@ export default function FlashcardViewer({
               {flashcardSet.sourceFileName}
             </span>
           </p>
-          <button
-            onClick={() => setViewMode("card")}
-            className="text-sm text-indigo-500 hover:text-indigo-600 cursor-pointer"
-          >
-            Card view
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={exportToAnki}
+              className="text-sm text-slate-500 hover:text-slate-700 cursor-pointer"
+            >
+              Export to Anki
+            </button>
+            <span className="text-slate-300">|</span>
+            <button
+              onClick={() => setViewMode("card")}
+              className="text-sm text-indigo-500 hover:text-indigo-600 cursor-pointer"
+            >
+              Card view
+            </button>
+          </div>
         </div>
         <FlashcardList cards={cards} onSelectCard={handleSelectCard} />
       </div>
@@ -180,6 +207,13 @@ export default function FlashcardViewer({
           className="text-sm text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
         >
           List view
+        </button>
+        <span className="text-slate-300">|</span>
+        <button
+          onClick={exportToAnki}
+          className="text-sm text-slate-500 hover:text-slate-700 transition-colors cursor-pointer"
+        >
+          Export to Anki
         </button>
       </div>
 
