@@ -1,0 +1,150 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { AppState, FlashcardSet } from "@/types/flashcard";
+import {
+  saveFlashcardSet,
+  loadAllSets,
+  deleteFlashcardSet,
+  getActiveSetId,
+  loadFlashcardSet,
+} from "@/lib/storage";
+import Header from "@/components/Header";
+import UploadZone from "@/components/UploadZone";
+import LoadingState from "@/components/LoadingState";
+import FlashcardViewer from "@/components/FlashcardViewer";
+import DeckLibrary from "@/components/DeckLibrary";
+
+export default function Home() {
+  const [appState, setAppState] = useState<AppState>("idle");
+  const [flashcardSet, setFlashcardSet] = useState<FlashcardSet | null>(null);
+  const [allSets, setAllSets] = useState<FlashcardSet[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sets = loadAllSets();
+    setAllSets(sets);
+    if (sets.length > 0) {
+      const activeId = getActiveSetId();
+      const active = activeId ? loadFlashcardSet(activeId) : null;
+      if (active) {
+        setFlashcardSet(active);
+        setAppState("ready");
+      } else {
+        setAppState("library");
+      }
+    }
+  }, []);
+
+  function refreshSets() {
+    setAllSets(loadAllSets());
+  }
+
+  async function handleUpload(file: File) {
+    setError(null);
+    setAppState("processing");
+
+    try {
+      const formData = new FormData();
+      formData.append("pdf", file);
+
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to generate flashcards");
+      }
+
+      const data: FlashcardSet = await res.json();
+      setFlashcardSet(data);
+      saveFlashcardSet(data);
+      refreshSets();
+      setAppState("ready");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Connection error. Please check your internet and try again."
+      );
+      setAppState("error");
+    }
+  }
+
+  function handleSelectDeck(set: FlashcardSet) {
+    setFlashcardSet(set);
+    setAppState("ready");
+  }
+
+  function handleDeleteDeck(id: string) {
+    deleteFlashcardSet(id);
+    refreshSets();
+    if (flashcardSet?.id === id) {
+      setFlashcardSet(null);
+    }
+    const remaining = loadAllSets();
+    if (remaining.length === 0) {
+      setAppState("idle");
+    }
+  }
+
+  function handleBackToLibrary() {
+    setFlashcardSet(null);
+    refreshSets();
+    const sets = loadAllSets();
+    setAppState(sets.length > 0 ? "library" : "idle");
+  }
+
+  function handleUploadNew() {
+    setAppState("idle");
+  }
+
+  return (
+    <>
+      <Header
+        appState={appState}
+        onBack={handleBackToLibrary}
+        onUploadNew={handleUploadNew}
+      />
+
+      {appState === "idle" && <UploadZone onUpload={handleUpload} />}
+
+      {appState === "library" && (
+        <DeckLibrary
+          sets={allSets}
+          onSelect={handleSelectDeck}
+          onDelete={handleDeleteDeck}
+          onUploadNew={handleUploadNew}
+        />
+      )}
+
+      {appState === "processing" && <LoadingState />}
+
+      {appState === "error" && (
+        <div className="flex flex-1 flex-col items-center justify-center px-6">
+          <div className="max-w-md text-center">
+            <p className="text-red-500 font-medium mb-2">
+              Something went wrong
+            </p>
+            <p className="text-slate-500 text-sm mb-6">{error}</p>
+            <button
+              onClick={() => setAppState("idle")}
+              className="px-5 py-2 text-sm font-medium text-white bg-indigo-500 rounded-full hover:bg-indigo-600 transition-colors cursor-pointer"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {appState === "ready" && flashcardSet && (
+        <FlashcardViewer
+          flashcardSet={flashcardSet}
+          onReset={handleBackToLibrary}
+        />
+      )}
+    </>
+  );
+}
