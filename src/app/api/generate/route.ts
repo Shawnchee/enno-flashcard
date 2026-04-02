@@ -47,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
       try {
         const parsed = JSON.parse(optionsRaw);
         options = {
-          cardCount: Math.min(50, Math.max(5, Number(parsed.cardCount) || 20)),
+          cardCount: Math.min(55, Math.max(5, Number(parsed.cardCount) || 20)),
           answerStyle:
             parsed.answerStyle === "detailed" ? "detailed" : "short",
           customInstructions: String(parsed.customInstructions || "").slice(
