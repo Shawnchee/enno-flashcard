@@ -37,7 +37,7 @@ export default function GenerationConfig({
             <input
               type="range"
               min={5}
-              max={55}
+              max={50}
               step={5}
               value={cardCount}
               onChange={(e) => setCardCount(Number(e.target.value))}
@@ -49,7 +49,7 @@ export default function GenerationConfig({
           </div>
           <div className="flex justify-between text-xs text-slate-400 mt-1">
             <span>5</span>
-            <span>55</span>
+            <span>50</span>
           </div>
         </div>
 

@@ -63,17 +63,8 @@ export default function Home() {
       });
 
       if (!res.ok) {
-        const text = await res.text();
-        let message = "Failed to generate flashcards";
-        try {
-          const data = JSON.parse(text);
-          message = data.error || message;
-        } catch {
-          if (res.status === 413) {
-            message = "File is too large. Please upload a smaller PDF (under 50MB).";
-          }
-        }
-        throw new Error(message);
+        const data = await res.json();
+        throw new Error(data.error || "Failed to generate flashcards");
       }
 
       const data: FlashcardSet = await res.json();
