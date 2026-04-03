@@ -53,13 +53,17 @@ export default function Home() {
     setAppState("processing");
 
     try {
-      const formData = new FormData();
-      formData.append("pdf", pendingFile);
-      formData.append("options", JSON.stringify(options));
+      const params = new URLSearchParams({
+        cardCount: String(options.cardCount),
+        answerStyle: options.answerStyle,
+        customInstructions: options.customInstructions || "",
+        fileName: pendingFile.name,
+      });
 
-      const res = await fetch("/api/generate", {
+      const res = await fetch(`/api/generate?${params}`, {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/pdf" },
+        body: pendingFile,
       });
 
       if (!res.ok) {

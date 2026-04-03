@@ -5,29 +5,24 @@ export const maxDuration = 60;
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
-const DEFAULT_OPTIONS: GenerationOptions = {
-  cardCount: 20,
-  answerStyle: "short",
-  customInstructions: "",
-};
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const formData = await request.formData();
-    const file = formData.get("pdf") as File | null;
-
-    if (!file) {
-      return Response.json({ error: "No PDF file provided" }, { status: 400 });
-    }
-
-    if (file.type !== "application/pdf") {
+    const contentType = request.headers.get("content-type") || "";
+    if (!contentType.includes("application/pdf")) {
       return Response.json(
         { error: "Please upload a PDF file" },
         { status: 400 }
       );
     }
 
-    if (file.size > MAX_FILE_SIZE) {
+    const buffer = Buffer.from(await request.arrayBuffer());
+
+    if (buffer.length === 0) {
+      return Response.json({ error: "No PDF file provided" }, { status: 400 });
+    }
+
+    if (buffer.length > MAX_FILE_SIZE) {
       return Response.json(
         { error: "File exceeds the 50MB limit" },
         { status: 400 }
@@ -41,27 +36,22 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    let options = DEFAULT_OPTIONS;
-    const optionsRaw = formData.get("options");
-    if (optionsRaw && typeof optionsRaw === "string") {
-      try {
-        const parsed = JSON.parse(optionsRaw);
-        options = {
-          cardCount: Math.min(55, Math.max(5, Number(parsed.cardCount) || 20)),
-          answerStyle:
-            parsed.answerStyle === "detailed" ? "detailed" : "short",
-          customInstructions: String(parsed.customInstructions || "").slice(
-            0,
-            500
-          ),
-        };
-      } catch {
-        // Use defaults if parsing fails
-      }
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const rawCards = await generateFlashcards(buffer, file.name, options);
+    const url = new URL(request.url);
+    const fileName = url.searchParams.get("fileName") || "document.pdf";
+    const options: GenerationOptions = {
+      cardCount: Math.min(
+        55,
+        Math.max(5, Number(url.searchParams.get("cardCount")) || 20)
+      ),
+      answerStyle:
+        url.searchParams.get("answerStyle") === "detailed"
+          ? "detailed"
+          : "short",
+      customInstructions: String(
+        url.searchParams.get("customInstructions") || ""
+      ).slice(0, 500),
+    };
+    const rawCards = await generateFlashcards(buffer, fileName, options);
 
     const flashcardSet: FlashcardSet = {
       id: crypto.randomUUID(),
@@ -70,7 +60,7 @@ export async function POST(request: Request): Promise<Response> {
         question: card.question,
         answer: card.answer,
       })),
-      sourceFileName: file.name,
+      sourceFileName: fileName,
       generatedAt: new Date().toISOString(),
     };
 
